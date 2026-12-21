@@ -2,7 +2,7 @@ config_version: v1beta1
 source_url: https://raw.githubusercontent.com/GergesShamon/simple-deploy-toolforge/refs/heads/main/toolforge.yaml
 components:
   backend-service:
-    component_type: continuous
+    component_type: webservice
     build:
       repository: https://github.com/GergesShamon/simple-deploy-toolforge
       ref: main
