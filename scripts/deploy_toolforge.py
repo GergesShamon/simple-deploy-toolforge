@@ -70,13 +70,19 @@ class ToolforgeDeployer:
         query_string = urllib.parse.urlencode(query)
         return f"{BASE_URL}/{encoded_tool}/deployment{path}?{query_string}"
 
-    def _request(self, url: str, method: str = "GET") -> dict[str, Any]:
+    def _request(
+        self,
+        url: str,
+        method: str = "GET",
+        json_body: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """
         Execute an HTTP request and parse its JSON response.
 
         Args:
             url: Target API URL.
             method: HTTP method (e.g., 'GET', 'POST').
+            json_body: Optional JSON payload to send as the request body.
 
         Returns:
             Parsed JSON response as a dictionary.
@@ -84,9 +90,15 @@ class ToolforgeDeployer:
         Raises:
             ToolforgeAPIError: If the HTTP request fails or returns invalid JSON.
         """
-        req = urllib.request.Request(url, method=method)
+        data: bytes | None = None
+        if json_body is not None:
+            data = json.dumps(json_body).encode("utf-8")
+
+        req = urllib.request.Request(url, data=data, method=method)
         req.add_header("Accept", "application/json")
-        req.add_header("User-Agent", "toolforge-deploy-script/1.0")
+        req.add_header("User-Agent", "toolforge-deploy-script/1.1")
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
 
         try:
             with urllib.request.urlopen(req, timeout=self.request_timeout) as response:
@@ -117,18 +129,20 @@ class ToolforgeDeployer:
             force_run: If True, forces rerunning components even if unchanged.
 
         Returns:
-            API response payload containing deployment details (e.g., 'id').
+            API response payload containing deployment details (e.g., 'data.deploy_id').
         """
         params: dict[str, str] = {}
         if force_build:
             params["force-build"] = "true"
         if force_run:
             params["force-run"] = "true"
+
+        body: dict[str, Any] | None = None
         if description:
-            params["description"] = description
+            body = {"description": description}
 
         url = self._build_url(params=params)
-        return self._request(url, method="POST")
+        return self._request(url, method="POST", json_body=body)
 
     def get_deployment_status(self, deploy_id: str) -> dict[str, Any]:
         """
@@ -175,7 +189,8 @@ class ToolforgeDeployer:
                 )
 
             data = self.get_deployment_status(deploy_id)
-            status = str(data.get("status", "unknown")).lower()
+            payload = data.get("data", data)
+            status = str(payload.get("status", "unknown")).lower()
             print(f"  [{elapsed:>3}s] Status: {status}", flush=True)
 
             if status in TERMINAL_STATES:
@@ -273,7 +288,8 @@ def main() -> int:
         print("API Response:")
         print(json.dumps(result, indent=2, ensure_ascii=False))
 
-        deploy_id = result.get("id")
+        payload = result.get("data", result)
+        deploy_id = payload.get("deploy_id") or payload.get("id")
         if args.wait and deploy_id:
             deployer.wait_for_completion(
                 deploy_id=str(deploy_id),
