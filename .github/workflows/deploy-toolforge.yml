@@ -1,0 +1,42 @@
+name: Deploy to Toolforge
+
+on:
+  workflow_dispatch: # Runs manually only from the Actions tab
+    inputs:
+      description:
+        description: 'Deployment description'
+        required: false
+        type: string
+        default: ''
+      force_build:
+        description: 'Force image rebuild (force-build)'
+        required: false
+        type: boolean
+        default: false
+      force_run:
+        description: 'Force component rerun (force-run)'
+        required: false
+        type: boolean
+        default: false
+      wait:
+        description: 'Wait for deployment to complete'
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy via Python script
+        env:
+          TOOL_NAME: ${{ secrets.TOOL_NAME }}
+          TOOLS_DEPLOY_TOKEN: ${{ secrets.TOOLS_DEPLOY_TOKEN }}
+          DEPLOY_DESCRIPTION: ${{ inputs.description || format('Manual deploy {0} from {1}', github.sha, github.ref_name) }}
+          FORCE_BUILD: ${{ inputs.force_build || 'false' }}
+          FORCE_RUN: ${{ inputs.force_run || 'false' }}
+          WAIT_FOR_DEPLOY: ${{ inputs.wait || 'true' }}
+        run: python3 scripts/deploy_toolforge.py
